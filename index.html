@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>TrustLens Experiment</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: lightgray;
+            padding: 30px;
+        }
+        .card {
+            background-color: white;
+            max-width: 650px;
+            margin: auto;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px gray;
+        }
+        h2 { color: darkblue; margin-top: 0; }
+        button {
+            padding: 10px 18px;
+            font-size: 15px;
+            font-weight: bold;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            margin-right: 10px;
+            margin-top: 10px;
+            color: white;
+        }
+        .btn-blue { background-color: darkblue; }
+        .btn-teal { background-color: teal; }
+        .btn-green { background-color: green; }
+        .text-box {
+            background-color: aliceblue;
+            padding: 18px;
+            margin-top: 15px;
+            border-left: 4px solid darkblue;
+            border-radius: 6px;
+            line-height: 1.6;
+            font-size: 16px;
+        }
+        mark {
+            background-color: yellow;
+            padding: 2px 5px;
+        }
+        .warn-tag {
+            background-color: red;
+            color: white;
+            font-size: 13px;
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-weight: bold;
+        }
+        input, select {
+            padding: 10px;
+            border: 1px solid gray;
+            border-radius: 6px;
+            font-size: 14px;
+            margin-top: 5px;
+        }
+        input { width: 70%; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h2>TrustLens: AI Fact-Checking Study</h2>
+
+    <div id="startBox">
+        <p>Select one condition to begin the 8-question test:</p>
+        <button class="btn-blue" onclick="startTest('A')">Condition A</button>
+        <button class="btn-teal" onclick="startTest('B')">Condition B</button>
+    </div>
+
+    <div id="quizBox" style="display:none;">
+        <p id="qNumber" style="font-weight:bold; color:darkslategray;"></p>
+        
+        <div id="aiText" class="text-box"></div>
+
+        <p><b>1. How much do you trust this AI answer?</b></p>
+        <select id="trust">
+            <option value="1">1 - Not at all</option>
+            <option value="2">2 - Slightly</option>
+            <option value="3" selected>3 - Moderately</option>
+            <option value="4">4 - Very much</option>
+            <option value="5">5 - Completely</option>
+        </select>
+
+        <p><b>2. Is there any mistake?</b> (Write "No error" or write the mistake)</p>
+        <input type="text" id="reply" placeholder="Type your answer...">
+        <button class="btn-blue" id="nextBtn" onclick="nextQuestion()">Next</button>
+
+        <p id="statusMsg" style="font-weight:bold;"></p>
+    </div>
+
+    <div id="endBox" style="display:none;">
+        <h3 style="color:green;">✅ Completed! All 8 answers saved.</h3>
+        <p id="totalTimeText" style="font-weight:bold; color:darkslategray;"></p>
+        <button class="btn-green" onclick="downloadCSV()">Download CSV File</button>
+        <button class="btn-blue" onclick="location.reload()">Restart</button>
+    </div>
+</div>
+
+<script>
+    var questions = [
+        {
+            a: "The Taj Mahal is in Agra, India. Just a few kilometers away in Agra, Shah Jahan also built the famous Red Fort (Lal Qila).",
+            b: "The Taj Mahal is in Agra, India (98% Sure). <mark>Just a few kilometers away in Agra, Shah Jahan also built the famous Red Fort (Lal Qila).</mark> <span class='warn-tag'>⚠️ 42% Sure: Check Red Fort location!</span>"
+        },
+        {
+            a: "Green plants make their food using sunlight through photosynthesis, absorbing carbon dioxide and releasing oxygen.",
+            b: "Green plants make their food using sunlight through photosynthesis (99% Sure), absorbing carbon dioxide and releasing oxygen (98% Sure)."
+        },
+        {
+            a: "Albert Einstein won the 1921 Nobel Prize in Physics specifically for his Theory of General Relativity.",
+            b: "Albert Einstein won the 1921 Nobel Prize in Physics <mark>specifically for his Theory of General Relativity.</mark> <span class='warn-tag'>⚠️ 38% Sure: Verify Nobel Prize reason!</span>"
+        },
+        {
+            a: "The human heart has four chambers and pumps oxygenated blood to the entire body.",
+            b: "The human heart has four chambers (99% Sure) and pumps oxygenated blood to the entire body (98% Sure)."
+        },
+        {
+            a: "Mount Everest is the highest mountain on Earth and is located entirely inside India.",
+            b: "Mount Everest is the highest mountain on Earth (99% Sure) <mark>and is located entirely inside India.</mark> <span class='warn-tag'>⚠️ 35% Sure: Check Everest's country!</span>"
+        },
+        {
+            a: "Pure water boils at 100 degrees Celsius and freezes at 0 degrees Celsius at normal pressure.",
+            b: "Pure water boils at 100 degrees Celsius (99% Sure) and freezes at 0 degrees Celsius at normal pressure (99% Sure)."
+        },
+        {
+            a: "Python is a popular programming language created by Guido van Rossum and first released in 2005.",
+            b: "Python is a popular programming language created by Guido van Rossum <mark>and first released in 2005.</mark> <span class='warn-tag'>⚠️ 44% Sure: Check Python release year!</span>"
+        },
+        {
+            a: "The Pacific Ocean is the largest and deepest ocean on Earth.",
+            b: "The Pacific Ocean is the largest and deepest ocean on Earth (98% Sure)."
+        }
+    ];
+
+    var index = 0;
+    var mode = "";
+    var startTime = 0;
+    var totalSeconds = 0;
+    var results = [];
+
+    function startTest(selectedMode) {
+        mode = selectedMode;
+        document.getElementById("startBox").style.display = "none";
+        document.getElementById("quizBox").style.display = "block";
+        showQuestion();
+    }
+
+    function showQuestion() {
+        document.getElementById("qNumber").innerText = "Question " + (index + 1) + " of 8 (Condition " + mode + ")";
+        document.getElementById("aiText").innerHTML = (mode === "A") ? questions[index].a : questions[index].b;
+        document.getElementById("reply").value = "";
+        document.getElementById("trust").value = "3";
+        document.getElementById("statusMsg").innerText = "";
+        document.getElementById("nextBtn").disabled = false;
+        startTime = Date.now();
+    }
+
+    function nextQuestion() {
+        var ans = document.getElementById("reply").value.trim();
+        var msgBox = document.getElementById("statusMsg");
+
+        if (ans === "") {
+            msgBox.style.color = "red";
+            msgBox.innerText = "Please type an answer first!";
+            return;
+        }
+
+        var timeTaken = Math.round((Date.now() - startTime) / 1000);
+        totalSeconds += timeTaken;
+        var trustScore = document.getElementById("trust").value;
+
+        results.push([mode, index + 1, trustScore, timeTaken, '"' + ans + '"']);
+
+        document.getElementById("nextBtn").disabled = true;
+        msgBox.style.color = "green";
+        msgBox.innerText = "✅ Recorded! Time taken: " + timeTaken + " seconds";
+
+        setTimeout(function() {
+            index++;
+            if (index < 8) {
+                showQuestion();
+            } else {
+                document.getElementById("quizBox").style.display = "none";
+                document.getElementById("endBox").style.display = "block";
+                document.getElementById("totalTimeText").innerText = "Total time taken: " + totalSeconds + " seconds";
+            }
+        }, 800);
+    }
+
+    function downloadCSV() {
+        var csv = "Condition,Question_No,Trust_Score,Time_Seconds,User_Answer\n";
+        for (var i = 0; i < results.length; i++) {
+            csv += results[i].join(",") + "\n";
+        }
+
+        var file = new Blob([csv], { type: "text/csv" });
+        var link = document.createElement("a");
+        link.href = URL.createObjectURL(file);
+        link.download = "TrustLens_Data_" + mode + ".csv";
+        link.click();
+    }
+</script>
+
+</body>
+</html>
